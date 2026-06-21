@@ -1,0 +1,445 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>World Cup 2026 — Place the Teams</title>
+<style>
+  :root{
+    --bg:#0d1117; --panel:#161b22; --panel2:#1c2330; --line:#2b3340;
+    --ink:#e6edf3; --muted:#9aa7b4; --accent:#3fb950; --accentd:#238636;
+    --warn:#e3b341; --bad:#f85149; --land:#30394a; --land2:#3a455a;
+    --ocean:#0d1117; --cand:#e3b341;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%}
+  body{
+    background:var(--bg); color:var(--ink);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;
+    display:flex; flex-direction:column; height:100vh; overflow:hidden;
+  }
+  header{
+    padding:10px 16px; border-bottom:1px solid var(--line);
+    display:flex; align-items:center; gap:16px; flex-wrap:wrap;
+    background:var(--panel);
+  }
+  header h1{font-size:16px; margin:0; font-weight:700; letter-spacing:.2px}
+  header h1 .sub{color:var(--muted); font-weight:500; font-size:12px}
+  .stats{display:flex; gap:18px; margin-left:auto; align-items:center}
+  .stat{text-align:center; line-height:1.1}
+  .stat b{font-size:18px; display:block}
+  .stat span{font-size:10px; color:var(--muted); text-transform:uppercase; letter-spacing:.6px}
+
+  .stage{flex:1; position:relative; overflow:hidden; background:var(--ocean)}
+  svg{width:100%; height:100%; display:block; cursor:grab}
+  svg.grabbing{cursor:grabbing}
+  .country{fill:var(--land); stroke:#0b0f16; stroke-width:.4px; transition:fill .15s, opacity .15s}
+  .country:hover{fill:var(--land2)}
+  .country.dim{opacity:.18}
+  .country.cand{fill:#5a4f2a; stroke:var(--cand); stroke-width:1px}
+  .country.cand:hover{fill:#766428}
+  .country.correct{fill:var(--accent)!important; stroke:#0b0f16; opacity:1!important}
+  .country.near{fill:var(--warn)!important; opacity:1!important}
+  .country.wrong{fill:var(--bad)!important; opacity:1!important}
+  .marker{stroke:#0b0f16; stroke-width:1px; fill:var(--land2); cursor:pointer; transition:fill .15s, opacity .15s}
+  .marker.dim{opacity:.18}
+  .marker.cand{fill:#766428; stroke:var(--cand); stroke-width:1.5px}
+  .marker.correct{fill:var(--accent)!important; opacity:1!important}
+  .marker.near{fill:var(--warn)!important; opacity:1!important}
+  .marker.wrong{fill:var(--bad)!important; opacity:1!important}
+  .mlabel{fill:var(--cand); font-size:10px; pointer-events:none; font-weight:700; paint-order:stroke; stroke:#000; stroke-width:2px}
+
+  /* prompt card */
+  .prompt{
+    position:absolute; top:14px; left:50%; transform:translateX(-50%);
+    background:var(--panel); border:1px solid var(--line); border-radius:14px;
+    padding:12px 16px; min-width:300px; max-width:92vw; text-align:center;
+    box-shadow:0 10px 30px rgba(0,0,0,.45); z-index:5;
+  }
+  .prompt .lead{font-size:11px; color:var(--muted); text-transform:uppercase; letter-spacing:.8px}
+  .prompt .team{font-size:24px; font-weight:800; margin:2px 0 8px; display:flex; gap:10px; align-items:center; justify-content:center}
+  .prompt .team .fl{font-size:26px}
+  .hints{display:flex; gap:8px; justify-content:center; flex-wrap:wrap}
+  button{
+    font:inherit; cursor:pointer; border-radius:9px; border:1px solid var(--line);
+    background:var(--panel2); color:var(--ink); padding:7px 12px; font-size:13px;
+    transition:background .12s, border-color .12s;
+  }
+  button:hover:not(:disabled){background:#28303f; border-color:#3a4658}
+  button:disabled{opacity:.4; cursor:default}
+  button.primary{background:var(--accentd); border-color:var(--accentd)}
+  button.primary:hover:not(:disabled){background:var(--accent)}
+  .hint-line{font-size:13px; color:var(--warn); margin-top:8px; min-height:18px; font-weight:600}
+
+  .feedback{
+    position:absolute; bottom:18px; left:50%; transform:translateX(-50%);
+    background:var(--panel); border:1px solid var(--line); border-radius:12px;
+    padding:10px 18px; font-size:15px; font-weight:600; z-index:5; opacity:0;
+    transition:opacity .2s; pointer-events:none; box-shadow:0 8px 24px rgba(0,0,0,.4);
+  }
+  .feedback.show{opacity:1}
+  .feedback.ok{color:var(--accent)} .feedback.no{color:var(--bad)} .feedback.mid{color:var(--warn)}
+
+  .ctrls{position:absolute; bottom:16px; right:16px; display:flex; gap:8px; z-index:5}
+
+  /* overlays */
+  .overlay{
+    position:absolute; inset:0; background:rgba(8,11,16,.86); z-index:20;
+    display:flex; align-items:center; justify-content:center; padding:20px;
+  }
+  .card{
+    background:var(--panel); border:1px solid var(--line); border-radius:16px;
+    padding:26px; max-width:640px; width:100%; max-height:88vh; overflow:auto;
+    box-shadow:0 20px 60px rgba(0,0,0,.6);
+  }
+  .card h2{margin:0 0 6px; font-size:22px}
+  .card p{color:var(--muted); font-size:14px; line-height:1.55; margin:8px 0}
+  .card ul{color:var(--muted); font-size:14px; line-height:1.6; padding-left:18px}
+  .card .big{font-size:46px; font-weight:800; color:var(--accent); text-align:center; margin:8px 0}
+  .card .center{text-align:center; margin-top:16px}
+  .grid{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:6px; margin-top:14px}
+  .chip{display:flex; align-items:center; gap:6px; font-size:12px; padding:5px 8px; border-radius:7px; background:var(--panel2); border:1px solid var(--line)}
+  .chip.c{border-color:var(--accentd)} .chip.w{border-color:#5e2b2b} .chip.n{border-color:#5e4d1b}
+  .chip .dot{width:8px;height:8px;border-radius:50%;flex:none}
+  .chip.c .dot{background:var(--accent)} .chip.w .dot{background:var(--bad)} .chip.n .dot{background:var(--warn)}
+  .chip .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+  .legend{display:flex; gap:14px; flex-wrap:wrap; font-size:12px; color:var(--muted); margin-top:14px; justify-content:center}
+  .legend i{display:inline-block;width:11px;height:11px;border-radius:3px;margin-right:5px;vertical-align:-1px}
+  a{color:var(--accent)}
+  .note{font-size:12px; color:var(--muted); margin-top:10px}
+</style>
+</head>
+<body>
+<header>
+  <h1>⚽ World Cup 2026 <span class="sub">— place the 48 teams on the map</span></h1>
+  <div class="stats">
+    <div class="stat"><b id="sPoints">0</b><span>Points</span></div>
+    <div class="stat"><b id="sExact">0</b><span>🎯 Exact</span></div>
+    <div class="stat"><b id="sNear">0</b><span>📍 Near</span></div>
+    <div class="stat"><b id="sLeft">48</b><span>Left</span></div>
+  </div>
+</header>
+
+<div class="stage">
+  <svg id="map" aria-label="World map"></svg>
+
+  <div class="prompt" id="prompt" style="display:none">
+    <div class="lead">Find &amp; click this country</div>
+    <div class="team"><span class="fl" id="pFlag"></span><span id="pName"></span></div>
+    <div class="hints">
+      <button id="skip">Skip ⏭</button>
+    </div>
+  </div>
+
+  <div class="feedback" id="feedback"></div>
+
+  <div class="ctrls">
+    <button id="zoomIn" title="Zoom in">＋</button>
+    <button id="zoomOut" title="Zoom out">－</button>
+    <button id="zoomReset" title="Reset view">⟲</button>
+  </div>
+
+  <!-- Start overlay -->
+  <div class="overlay" id="startOverlay">
+    <div class="card">
+      <h2>⚽ Place the World Cup 2026 Teams</h2>
+      <p>All <b>48 qualified nations</b> for the 2026 FIFA World Cup (USA · Canada · Mexico) will be served to you one at a time, in random order. Your job: <b>find each country on the world map and click it.</b></p>
+      <ul>
+        <li>Pinch / scroll to <b>zoom</b>, drag to pan — handy for the small nations (Curaçao, Cabo Verde, Qatar…).</li>
+        <li>Stuck on one? Hit <b>Skip</b> to reveal where it was and move on.</li>
+        <li><b>England &amp; Scotland</b> share the Great Britain outline on a world map, so clicking GB counts for either.</li>
+      </ul>
+      <p><b>Scoring:</b> 🎯 exact country = <b>10 pts</b>; 📍 a country that <b>touches/borders</b> the right one (or sits right next door, for islands) = <b>5 pts</b>; anything else = 0. Max 480.</p>
+      <div class="center">
+        <button class="primary" id="startBtn" style="font-size:16px;padding:10px 22px" disabled>Loading map…</button>
+      </div>
+      <div class="note" id="loadNote">Fetching world geometry…</div>
+    </div>
+  </div>
+
+  <!-- End overlay -->
+  <div class="overlay" id="endOverlay" style="display:none">
+    <div class="card">
+      <h2>Final Score</h2>
+      <div class="big" id="endScore">0 / 48</div>
+      <p class="center" id="endBlurb"></p>
+      <div class="legend">
+        <span><i style="background:var(--accent)"></i>🎯 Exact (10)</span>
+        <span><i style="background:var(--warn)"></i>📍 Adjacent (5)</span>
+        <span><i style="background:var(--bad)"></i>Miss (0)</span>
+      </div>
+      <div class="grid" id="endGrid"></div>
+      <div class="center"><button class="primary" id="againBtn" style="font-size:16px;padding:10px 22px">Play again</button></div>
+    </div>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/d3@7"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3"></script>
+<script>
+/* ---------- 2026 World Cup teams ----------
+   id  = ISO 3166-1 numeric (matches world-atlas feature ids)
+   a2  = ISO alpha-2 (for flag emoji)
+   conf= confederation / region hint
+   ll  = [lon,lat] fallback centroid (used for markers + hint distance) */
+const TEAMS = [
+  {n:"Canada",            id:124, a2:"CA", conf:"CONCACAF · Host nation (North America)", ll:[-106,56]},
+  {n:"Mexico",            id:484, a2:"MX", conf:"CONCACAF · Host nation (North America)", ll:[-102,23]},
+  {n:"United States",     id:840, a2:"US", conf:"CONCACAF · Host nation (North America)", ll:[-98,39]},
+  {n:"Curaçao",           id:531, a2:"CW", conf:"CONCACAF · Caribbean island",            ll:[-68.99,12.17]},
+  {n:"Haiti",             id:332, a2:"HT", conf:"CONCACAF · Caribbean island",            ll:[-72.3,19.0]},
+  {n:"Panama",            id:591, a2:"PA", conf:"CONCACAF · Central America",             ll:[-80.0,8.5]},
+  {n:"Argentina",         id:32,  a2:"AR", conf:"CONMEBOL · South America",               ll:[-64,-38]},
+  {n:"Brazil",            id:76,  a2:"BR", conf:"CONMEBOL · South America",               ll:[-52,-10]},
+  {n:"Colombia",          id:170, a2:"CO", conf:"CONMEBOL · South America",               ll:[-73,4]},
+  {n:"Ecuador",           id:218, a2:"EC", conf:"CONMEBOL · South America",               ll:[-78.5,-1.5]},
+  {n:"Paraguay",          id:600, a2:"PY", conf:"CONMEBOL · South America",               ll:[-58,-23]},
+  {n:"Uruguay",           id:858, a2:"UY", conf:"CONMEBOL · South America",               ll:[-56,-33]},
+  {n:"Austria",           id:40,  a2:"AT", conf:"UEFA · Central Europe",                  ll:[14,47.5]},
+  {n:"Belgium",           id:56,  a2:"BE", conf:"UEFA · Western Europe",                  ll:[4.5,50.6]},
+  {n:"Bosnia & Herzegovina",id:70,a2:"BA", conf:"UEFA · Balkans (SE Europe)",            ll:[18,44]},
+  {n:"Croatia",           id:191, a2:"HR", conf:"UEFA · Balkans (SE Europe)",            ll:[16,45.1]},
+  {n:"Czechia",           id:203, a2:"CZ", conf:"UEFA · Central Europe",                  ll:[15.5,49.8]},
+  {n:"England",           id:826, a2:"GB-ENG", conf:"UEFA · British Isles (shares GB outline)", ll:[-1.5,52.5]},
+  {n:"France",            id:250, a2:"FR", conf:"UEFA · Western Europe",                  ll:[2.5,46.5]},
+  {n:"Germany",           id:276, a2:"DE", conf:"UEFA · Central Europe",                  ll:[10,51]},
+  {n:"Netherlands",       id:528, a2:"NL", conf:"UEFA · Western Europe",                  ll:[5.5,52.2]},
+  {n:"Norway",            id:578, a2:"NO", conf:"UEFA · Scandinavia (N Europe)",          ll:[9,61]},
+  {n:"Portugal",          id:620, a2:"PT", conf:"UEFA · Iberian Peninsula",               ll:[-8,39.5]},
+  {n:"Scotland",          id:826, a2:"GB-SCT", conf:"UEFA · British Isles (shares GB outline)", ll:[-4,56.8]},
+  {n:"Spain",             id:724, a2:"ES", conf:"UEFA · Iberian Peninsula",               ll:[-3.7,40.3]},
+  {n:"Sweden",            id:752, a2:"SE", conf:"UEFA · Scandinavia (N Europe)",          ll:[15,62]},
+  {n:"Switzerland",       id:756, a2:"CH", conf:"UEFA · Central Europe (Alps)",           ll:[8,46.8]},
+  {n:"Türkiye",           id:792, a2:"TR", conf:"UEFA · Anatolia / SE Europe",            ll:[35,39]},
+  {n:"Algeria",           id:12,  a2:"DZ", conf:"CAF · North Africa",                     ll:[3,28]},
+  {n:"Cabo Verde",        id:132, a2:"CV", conf:"CAF · West Africa (Atlantic islands)",   ll:[-23.6,15.1]},
+  {n:"DR Congo",          id:180, a2:"CD", conf:"CAF · Central Africa",                   ll:[23,-2]},
+  {n:"Côte d'Ivoire",     id:384, a2:"CI", conf:"CAF · West Africa",                      ll:[-5,7.5]},
+  {n:"Egypt",             id:818, a2:"EG", conf:"CAF · North Africa",                     ll:[30,27]},
+  {n:"Ghana",             id:288, a2:"GH", conf:"CAF · West Africa",                      ll:[-1,8]},
+  {n:"Morocco",           id:504, a2:"MA", conf:"CAF · North-West Africa (Maghreb)",      ll:[-7,32]},
+  {n:"Senegal",           id:686, a2:"SN", conf:"CAF · West Africa",                      ll:[-14,14.5]},
+  {n:"South Africa",      id:710, a2:"ZA", conf:"CAF · Southern Africa",                  ll:[25,-29]},
+  {n:"Tunisia",           id:788, a2:"TN", conf:"CAF · North Africa (Maghreb)",           ll:[9,34]},
+  {n:"Australia",         id:36,  a2:"AU", conf:"AFC · Oceania/Asia",                     ll:[134,-25]},
+  {n:"Iran",              id:364, a2:"IR", conf:"AFC · Western Asia",                      ll:[53,32]},
+  {n:"Iraq",              id:368, a2:"IQ", conf:"AFC · Western Asia",                      ll:[44,33]},
+  {n:"Japan",             id:392, a2:"JP", conf:"AFC · East Asia",                        ll:[138,36]},
+  {n:"Jordan",            id:400, a2:"JO", conf:"AFC · Western Asia (Levant)",            ll:[36,31]},
+  {n:"South Korea",       id:410, a2:"KR", conf:"AFC · East Asia",                        ll:[128,36]},
+  {n:"Qatar",             id:634, a2:"QA", conf:"AFC · Arabian Peninsula",                ll:[51.2,25.3]},
+  {n:"Saudi Arabia",      id:682, a2:"SA", conf:"AFC · Arabian Peninsula",                ll:[45,24]},
+  {n:"Uzbekistan",        id:860, a2:"UZ", conf:"AFC · Central Asia",                     ll:[64,41]},
+  {n:"New Zealand",       id:554, a2:"NZ", conf:"OFC · Oceania (only OFC team)",          ll:[172,-41]},
+];
+
+/* ---------- flag emoji ---------- */
+function flag(a2){
+  if(a2==="GB-ENG") return "🏴\u{E0067}\u{E0062}\u{E0065}\u{E006E}\u{E0067}\u{E007F}";
+  if(a2==="GB-SCT") return "🏴\u{E0067}\u{E0062}\u{E0073}\u{E0063}\u{E0074}\u{E007F}";
+  return a2.replace(/./g,c=>String.fromCodePoint(127397+c.charCodeAt(0)));
+}
+
+/* ---------- map setup ---------- */
+const svg = d3.select("#map");
+let width=800, height=500;
+const gZoom = svg.append("g");          // zoom/pan group
+const gCountries = gZoom.append("g");
+const gMarkers = gZoom.append("g");
+const projection = d3.geoNaturalEarth1();
+const path = d3.geoPath(projection);
+let countrySel=null, markerData=[], centroids={}, idToPathNode={}, adj={};
+const PTS={exact:10, near:5, miss:0};
+const ADJ_RAD=0.20; // islands / sea-separated neighbours (England–France, Japan–Korea) still count
+
+const zoom = d3.zoom().scaleExtent([1,12])
+  .on("start",()=>{dragMoved=false; svg.classed("grabbing",true);})
+  .on("zoom",(e)=>{ if(e.sourceEvent && /move/.test(e.sourceEvent.type)) dragMoved=true; gZoom.attr("transform",e.transform);})
+  .on("end",()=>svg.classed("grabbing",false));
+svg.call(zoom);
+let dragMoved=false;
+
+function sizeMap(){
+  const r = svg.node().getBoundingClientRect();
+  width=r.width; height=r.height;
+  projection.fitExtent([[6,6],[width-6,height-6]], {type:"Sphere"});
+  if(countrySel) countrySel.attr("d",path);
+  renderMarkers();
+}
+window.addEventListener("resize",sizeMap);
+
+d3.json("https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json")
+  .then(world=>{
+    const geos = world.objects.countries.geometries;
+    const nb = topojson.neighbors(geos);           // shared-border adjacency from the topology
+    geos.forEach((g,i)=>{ adj[+g.id] = new Set(nb[i].map(j=>+geos[j].id)); });
+    const countries = topojson.feature(world, world.objects.countries).features;
+    sizeMap();
+    countrySel = gCountries.selectAll("path").data(countries).join("path")
+      .attr("class","country").attr("d",path)
+      .each(function(d){ idToPathNode[+d.id]=this; centroids[+d.id]=d3.geoCentroid(d); })
+      .on("click",function(e,d){ if(dragMoved) return; onPick(+d.id, this); });
+
+    // any WC team whose polygon is missing in the atlas -> add a clickable marker
+    const present = new Set(countries.map(c=>+c.id));
+    const need = [];
+    TEAMS.forEach(t=>{ if(!present.has(t.id) && !need.find(x=>x.id===t.id)) need.push(t); });
+    markerData = need.map(t=>({id:t.id, ll:t.ll, n:t.n}));
+    markerData.forEach(m=>{ if(!centroids[m.id]) centroids[m.id]=m.ll; });
+    renderMarkers();
+
+    document.getElementById("startBtn").disabled=false;
+    document.getElementById("startBtn").textContent="▶ Start game";
+    document.getElementById("loadNote").textContent =
+      markerData.length ? ("Tiny nations shown as ⬤ markers: "+markerData.map(m=>m.n).join(", ")) : "Map ready.";
+  })
+  .catch(err=>{
+    document.getElementById("loadNote").innerHTML =
+      "Couldn't load the map (needs internet on first load). Check your connection and reload.";
+    console.error(err);
+  });
+
+function renderMarkers(){
+  const sel = gMarkers.selectAll("g.mk").data(markerData,d=>d.id);
+  const ent = sel.enter().append("g").attr("class","mk");
+  ent.append("circle").attr("class","marker").attr("r",6)
+     .on("click",function(e,d){ if(dragMoved) return; onPick(d.id, this); });
+  ent.append("text").attr("class","mlabel").attr("dy",-9).attr("text-anchor","middle");
+  const all = ent.merge(sel);
+  all.attr("transform",d=>{const p=projection(d.ll); return `translate(${p[0]},${p[1]})`;});
+  all.select("text").text(d=>d.n);
+  // keep node refs for styling
+  all.each(function(d){ idToPathNode["m"+d.id]=this.querySelector("circle"); });
+}
+
+/* ---------- game state ---------- */
+let order=[], pos=0, results=[], locked=false;
+
+function startGame(){
+  order = d3.shuffle(d3.range(TEAMS.length));
+  pos=0; results=[];
+  document.getElementById("startOverlay").style.display="none";
+  document.getElementById("endOverlay").style.display="none";
+  document.getElementById("prompt").style.display="block";
+  resetStyles();
+  updateStats();
+  nextTeam();
+}
+
+function nextTeam(){
+  if(pos>=order.length){ return endGame(); }
+  locked=false;
+  resetStyles();
+  const t = TEAMS[order[pos]];
+  document.getElementById("pFlag").textContent = flag(t.a2);
+  document.getElementById("pName").textContent = t.n;
+  document.getElementById("skip").disabled=false;
+}
+
+function curTeam(){ return TEAMS[order[pos]]; }
+
+function setClass(id, cls, on){
+  const node = idToPathNode[id];
+  if(node) node.classList.toggle(cls, on);
+  const mk = idToPathNode["m"+id];
+  if(mk) mk.classList.toggle(cls, on);
+}
+function resetStyles(){
+  d3.selectAll(".country").attr("class","country");
+  d3.selectAll(".marker").attr("class","marker");
+}
+
+/* ---------- skip ---------- */
+document.getElementById("skip").onclick=()=>{ if(!locked) resolve("miss",null); };
+
+/* ---------- picking ---------- */
+function classify(team, pickedId){
+  if(pickedId===team.id) return "exact";
+  const touches = adj[team.id] && adj[team.id].has(pickedId);     // shares a land border
+  const cP=centroids[pickedId];
+  // measure from the team's mainland point (ll) so overseas territories don't skew the distance
+  const near = cP && d3.geoDistance(team.ll, cP) < ADJ_RAD;
+  return (touches || near) ? "near" : "miss";
+}
+function onPick(pickedId, node){
+  if(locked) return;
+  resolve(classify(curTeam(), pickedId), pickedId);
+}
+
+function resolve(tier, pickedId){
+  locked=true;
+  const t=curTeam();
+  document.getElementById("skip").disabled=true;
+
+  const pts = PTS[tier];
+
+  if(tier==="exact"){
+    setClass(t.id,"correct",true);
+    flash("ok", "🎯 "+t.n+"  +10");
+  }else if(tier==="near"){
+    if(pickedId!=null && pickedId!==t.id) setClass(pickedId,"near",true);
+    setClass(t.id,"correct",true);                 // reveal the right one in green
+    flash("mid", "📍 So close — "+t.n+" borders that.  +5");
+  }else{
+    if(pickedId!=null) setClass(pickedId,"wrong",true);
+    setClass(t.id,"correct",true);                 // reveal the right answer
+    flash("no", pickedId==null ? ("⏭ Skipped — "+t.n+" was here") : ("❌ "+t.n+" is here.  +0"));
+  }
+  results.push({team:t, tier, pts});
+  pos++;
+  updateStats();
+  setTimeout(()=>{ hideFlash(); nextTeam(); }, tier==="exact"?900:1500);
+}
+
+/* ---------- feedback + stats ---------- */
+const fb=document.getElementById("feedback");
+function flash(kind,msg){ fb.textContent=msg; fb.className="feedback show "+kind; }
+function hideFlash(){ fb.className="feedback"; }
+
+function updateStats(){
+  const points=results.reduce((s,r)=>s+r.pts,0);
+  document.getElementById("sPoints").textContent=points;
+  document.getElementById("sExact").textContent=results.filter(r=>r.tier==="exact").length;
+  document.getElementById("sNear").textContent=results.filter(r=>r.tier==="near").length;
+  document.getElementById("sLeft").textContent=TEAMS.length-results.length;
+}
+
+/* ---------- end ---------- */
+function endGame(){
+  document.getElementById("prompt").style.display="none";
+  const points=results.reduce((s,r)=>s+r.pts,0);
+  const max=TEAMS.length*PTS.exact;
+  const exact=results.filter(r=>r.tier==="exact").length;
+  const near=results.filter(r=>r.tier==="near").length;
+  const miss=results.filter(r=>r.tier==="miss").length;
+  document.getElementById("endScore").textContent=points+" / "+max;
+  let blurb;
+  const pct=points/max;
+  if(exact===TEAMS.length) blurb="Flawless — every country exactly placed. 🌎🏆";
+  else if(pct>=.8) blurb="Outstanding geography — World Cup pundit level.";
+  else if(pct>=.6) blurb="Strong! A few tricky ones got away.";
+  else if(pct>=.4) blurb="Solid — the small nations are sneaky.";
+  else blurb="Plenty of map left to explore. Run it back!";
+  document.getElementById("endBlurb").textContent =
+    `${blurb}  ·  🎯 ${exact} exact · 📍 ${near} near-miss · ❌ ${miss} missed.`;
+  const grid=document.getElementById("endGrid"); grid.innerHTML="";
+  const cls={exact:"c", near:"n", miss:"w"};
+  results.slice().sort((a,b)=>a.team.n.localeCompare(b.team.n)).forEach(r=>{
+    const div=document.createElement("div");
+    div.className="chip "+cls[r.tier];
+    div.innerHTML=`<span class="dot"></span><span class="fl">${flag(r.team.a2)}</span>`+
+      `<span class="nm">${r.team.n}</span>`;
+    grid.appendChild(div);
+  });
+  document.getElementById("endOverlay").style.display="flex";
+}
+
+/* ---------- controls ---------- */
+document.getElementById("zoomIn").onclick =()=>svg.transition().call(zoom.scaleBy,1.6);
+document.getElementById("zoomOut").onclick=()=>svg.transition().call(zoom.scaleBy,1/1.6);
+document.getElementById("zoomReset").onclick=()=>svg.transition().call(zoom.transform,d3.zoomIdentity);
+document.getElementById("startBtn").onclick=startGame;
+document.getElementById("againBtn").onclick=startGame;
+</script>
+</body>
+</html>
